@@ -3,82 +3,124 @@ name: Playwright E2E
 
 on:
   pull_request:
-
   push:
     branches: [main]
-
   schedule:
-    - cron: '0 2 * * *'
-
+    - cron: '0 2 * * *' # Nightly full regression at 02:00 UTC against demo.
   workflow_dispatch:
     inputs:
       environment:
         description: Environment to test
+        required: true
         type: choice
-        options:
-          - demo
-          - qa
-          - uat
-          - staging
+        options: [demo, qa, uat, staging]
         default: demo
 
+# Keep the token read-only. Jobs do not need write access to repository contents.
+permissions:
+  contents: read
+
+# Keep PR, push, scheduled and manually selected environment runs independent.
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.ref }}-${{ inputs.environment || 'demo' }}
+  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'demo' }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
-
-  # PR smoke tests on Chromium.
-  smoke:
+  # Every PR gets a secret-free validation job, including PRs from forks.
+  pull-request-validation:
     if: github.event_name == 'pull_request'
-
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    environment: demo
-
-    env:
-      TEST_ENV: demo
-      BASE_URL: ${{ vars.BASE_URL }}
-
-      STANDARD_USERNAME: ${{ secrets.STANDARD_USERNAME }}
-      STANDARD_PASSWORD: ${{ secrets.STANDARD_PASSWORD }}
-
-      PROBLEM_USERNAME: ${{ secrets.PROBLEM_USERNAME }}
-      PROBLEM_PASSWORD: ${{ secrets.PROBLEM_PASSWORD }}
-
-      PERFORMANCE_GLITCH_USERNAME: ${{ secrets.PERFORMANCE_GLITCH_USERNAME }}
-      PERFORMANCE_GLITCH_PASSWORD: ${{ secrets.PERFORMANCE_GLITCH_PASSWORD }}
-
-      ERROR_USERNAME: ${{ secrets.ERROR_USERNAME }}
-      ERROR_PASSWORD: ${{ secrets.ERROR_PASSWORD }}
-
-      VISUAL_USERNAME: ${{ secrets.VISUAL_USERNAME }}
-      VISUAL_PASSWORD: ${{ secrets.VISUAL_PASSWORD }}
-
-      LOCKED_OUT_USERNAME: ${{ secrets.LOCKED_OUT_USERNAME }}
-      LOCKED_OUT_PASSWORD: ${{ secrets.LOCKED_OUT_PASSWORD }}
-
-      INVALID_USERNAME: ${{ secrets.INVALID_USERNAME }}
-      INVALID_PASSWORD: ${{ secrets.INVALID_PASSWORD }}
-
-      PW_WORKERS: '2'
-
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out pull request
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
 
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
 
-      - run: npm run typecheck
+      - name: Type-check
+        run: npm run typecheck
 
-      - run: npx playwright install --with-deps chromium
+  # Environment secrets are only exposed to same-repository PRs.
+  # Fork PRs still receive the secret-free validation job above.
+  smoke:
+    needs: pull-request-validation
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: demo
+    env:
+      TEST_ENV: demo
+      BASE_URL: ${{ vars.BASE_URL }}
+      STANDARD_USERNAME: ${{ secrets.STANDARD_USERNAME }}
+      STANDARD_PASSWORD: ${{ secrets.STANDARD_PASSWORD }}
+      PROBLEM_USERNAME: ${{ secrets.PROBLEM_USERNAME }}
+      PROBLEM_PASSWORD: ${{ secrets.PROBLEM_PASSWORD }}
+      PERFORMANCE_GLITCH_USERNAME: ${{ secrets.PERFORMANCE_GLITCH_USERNAME }}
+      PERFORMANCE_GLITCH_PASSWORD: ${{ secrets.PERFORMANCE_GLITCH_PASSWORD }}
+      ERROR_USERNAME: ${{ secrets.ERROR_USERNAME }}
+      ERROR_PASSWORD: ${{ secrets.ERROR_PASSWORD }}
+      VISUAL_USERNAME: ${{ secrets.VISUAL_USERNAME }}
+      VISUAL_PASSWORD: ${{ secrets.VISUAL_PASSWORD }}
+      LOCKED_OUT_USERNAME: ${{ secrets.LOCKED_OUT_USERNAME }}
+      LOCKED_OUT_PASSWORD: ${{ secrets.LOCKED_OUT_PASSWORD }}
+      INVALID_USERNAME: ${{ secrets.INVALID_USERNAME }}
+      INVALID_PASSWORD: ${{ secrets.INVALID_PASSWORD }}
+      PW_WORKERS: '2'
+    steps:
+      - name: Check out pull request
+        uses: actions/checkout@v4
 
-      - run: npx playwright test --project=chromium --grep @smoke
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate required demo configuration
+        shell: bash
+        run: |
+          required=(
+            BASE_URL
+            STANDARD_USERNAME STANDARD_PASSWORD
+            PROBLEM_USERNAME PROBLEM_PASSWORD
+            PERFORMANCE_GLITCH_USERNAME PERFORMANCE_GLITCH_PASSWORD
+            ERROR_USERNAME ERROR_PASSWORD
+            VISUAL_USERNAME VISUAL_PASSWORD
+            LOCKED_OUT_USERNAME LOCKED_OUT_PASSWORD
+            INVALID_USERNAME INVALID_PASSWORD
+          )
+          missing=()
+          for key in "${required[@]}"; do
+            if [[ -z "${!key:-}" ]]; then
+              missing+=("$key")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            printf 'Missing required demo configuration:\n' >&2
+            printf ' - %s\n' "${missing[@]}" >&2
+            exit 1
+          fi
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Chromium smoke tests
+        run: npx playwright test --project=chromium --grep "@smoke"
 
       - name: Generate execution summary
         if: always() && hashFiles('reports/results.json') != ''
@@ -88,80 +130,95 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-report
+          name: smoke-report-${{ github.run_id }}
           path: reports/
           if-no-files-found: warn
           retention-days: 14
 
-  # Full regression across all browsers.
+  # Pushes to main, nightly schedules and manual runs execute the full browser matrix.
   regression:
     if: github.event_name != 'pull_request'
-
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
+    timeout-minutes: 35
     environment: ${{ inputs.environment || 'demo' }}
-
     strategy:
       fail-fast: false
       matrix:
-        browser:
-          - chromium
-          - firefox
-          - webkit
-
+        browser: [chromium, firefox, webkit]
     env:
       TEST_ENV: ${{ inputs.environment || 'demo' }}
       BASE_URL: ${{ vars.BASE_URL }}
-
       STANDARD_USERNAME: ${{ secrets.STANDARD_USERNAME }}
       STANDARD_PASSWORD: ${{ secrets.STANDARD_PASSWORD }}
-
       PROBLEM_USERNAME: ${{ secrets.PROBLEM_USERNAME }}
       PROBLEM_PASSWORD: ${{ secrets.PROBLEM_PASSWORD }}
-
       PERFORMANCE_GLITCH_USERNAME: ${{ secrets.PERFORMANCE_GLITCH_USERNAME }}
       PERFORMANCE_GLITCH_PASSWORD: ${{ secrets.PERFORMANCE_GLITCH_PASSWORD }}
-
       ERROR_USERNAME: ${{ secrets.ERROR_USERNAME }}
       ERROR_PASSWORD: ${{ secrets.ERROR_PASSWORD }}
-
       VISUAL_USERNAME: ${{ secrets.VISUAL_USERNAME }}
       VISUAL_PASSWORD: ${{ secrets.VISUAL_PASSWORD }}
-
       LOCKED_OUT_USERNAME: ${{ secrets.LOCKED_OUT_USERNAME }}
       LOCKED_OUT_PASSWORD: ${{ secrets.LOCKED_OUT_PASSWORD }}
-
       INVALID_USERNAME: ${{ secrets.INVALID_USERNAME }}
       INVALID_PASSWORD: ${{ secrets.INVALID_PASSWORD }}
-
       PW_WORKERS: '2'
-
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out source
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
 
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
 
-      - run: npm run typecheck
+      - name: Validate required environment configuration
+        shell: bash
+        run: |
+          required=(
+            BASE_URL
+            STANDARD_USERNAME STANDARD_PASSWORD
+            PROBLEM_USERNAME PROBLEM_PASSWORD
+            PERFORMANCE_GLITCH_USERNAME PERFORMANCE_GLITCH_PASSWORD
+            ERROR_USERNAME ERROR_PASSWORD
+            VISUAL_USERNAME VISUAL_PASSWORD
+            LOCKED_OUT_USERNAME LOCKED_OUT_PASSWORD
+            INVALID_USERNAME INVALID_PASSWORD
+          )
+          missing=()
+          for key in "${required[@]}"; do
+            if [[ -z "${!key:-}" ]]; then
+              missing+=("$key")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            printf 'Missing required environment configuration:\n' >&2
+            printf ' - %s\n' "${missing[@]}" >&2
+            exit 1
+          fi
 
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Type-check
+        run: npm run typecheck
 
-      - run: npx playwright test --project=${{ matrix.browser }}
+      - name: Install ${{ matrix.browser }} and system dependencies
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Run ${{ matrix.browser }} regression
+        run: npx playwright test --project=${{ matrix.browser }}
 
       - name: Generate execution summary
         if: always() && hashFiles('reports/results.json') != ''
         run: npm run summary
 
-      - name: Upload browser diagnostics
+      - name: Upload ${{ matrix.browser }} diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: report-${{ inputs.environment || 'demo' }}-${{ matrix.browser }}
+          name: regression-${{ inputs.environment || 'demo' }}-${{ matrix.browser }}-${{ github.run_id }}
           path: reports/
           if-no-files-found: warn
           retention-days: 14

@@ -1,3 +1,4 @@
+
 // Turns reports/results.json (Playwright JSON reporter) into a Markdown execution report.
 // Usage: npm run summary   -> writes reports/EXECUTION_REPORT.md (and appends to $GITHUB_STEP_SUMMARY in CI)
 import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
@@ -26,7 +27,9 @@ const rows = [];
   for (const child of suite.suites ?? []) walk(child, f);
 })({ suites: data.suites }, undefined);
 
-const real = rows.filter((r) => r.project !== 'setup');
+// Setup projects are named setup-chromium/setup-firefox/setup-webkit.
+// Exclude them from functional test totals and browser pass-rate metrics.
+const real = rows.filter((r) => !r.project?.startsWith('setup-'));
 const count = (list, s) => list.filter((r) => r.status === s).length;
 const pct = (n, d) => (d ? ((n / d) * 100).toFixed(1) : '0.0');
 const secs = (ms) => (ms / 1000).toFixed(1) + 's';
