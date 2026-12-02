@@ -1,8 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 import { env } from './src/config/env';   // loads + validates .env.demo (or $ENV_FILE)
-import { STORAGE_STATE } from './src/utils/paths';
+import { storageStateFor } from './src/utils/paths';
 
 const isCI = !!process.env.CI;
+
+/** Browser project name -> Playwright device descriptor. */
+const BROWSERS = { chromium: 'Desktop Chrome', firefox: 'Desktop Firefox', webkit: 'Desktop Safari' } as const;
 
 export default defineConfig({
   testDir: './tests',
@@ -37,18 +40,19 @@ export default defineConfig({
     navigationTimeout: 15_000,
   },
 
-  projects: [
-    // Logs in once and saves the session; browser projects reuse it.
-    { name: 'setup', testMatch: /auth\.setup\.ts/ },
-
-    ...(['chromium', 'firefox', 'webkit'] as const).map((browser) => ({
+  projects: Object.entries(BROWSERS).flatMap(([browser, device]) => [
+    // Logs in once in THIS browser and saves the session. One per browser, so a CI job that
+    // installs only Firefox never needs Chromium.
+    {
+      name: `setup-${browser}`,
+      testMatch: /auth\.setup\.ts/,
+      use: { ...devices[device] },
+    },
+    {
       name: browser,
-      use: {
-        ...devices[{ chromium: 'Desktop Chrome', firefox: 'Desktop Firefox', webkit: 'Desktop Safari' }[browser]],
-        storageState: STORAGE_STATE,
-      },
-      dependencies: ['setup'],
+      use: { ...devices[device], storageState: storageStateFor(browser) },
+      dependencies: [`setup-${browser}`],
       testIgnore: /auth\.setup\.ts/,
-    })),
-  ],
+    },
+  ]),
 });

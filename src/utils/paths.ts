@@ -1,1 +1,2 @@
-export const STORAGE_STATE = '.auth/standard-user.json';
+/** Each browser logs in once and keeps its own saved session, so a job only needs its own browser installed. */
+export const storageStateFor = (browser: string): string => `.auth/standard-user.${browser}.json`;
