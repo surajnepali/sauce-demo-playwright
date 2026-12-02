@@ -45,26 +45,54 @@ export const test = base.extend<Fixtures>({
   // --- Failure diagnostics ----------------------------------------------------------------
   // A screenshot shows WHAT the page looked like; this shows WHY (JS errors, blocked requests).
   diagnostics: [
-    async ({ page }, use, testInfo) => {
-      // 1. Setup: start listening before the test body runs.
-      const events: string[] = [];
-      page.on('console', (m) => m.type() === 'error' && events.push(`[console.error] ${m.text()}`));
-      page.on('pageerror', (e) => events.push(`[pageerror] ${e.message}`)); // uncaught JS exceptions
-      page.on('requestfailed', (r) => events.push(`[requestfailed] ${r.method()} ${r.url()} - ${r.failure()?.errorText}`));
+    async ({ page, browser }, use, testInfo) => {
+      const runtimeMetadata = {
+        browser: browser.browserType().name(),
+        browserVersion: browser.version(),
+        playwrightVersion: require('@playwright/test/package.json').version,
+        nodeVersion: process.version,
+        platform: `${process.platform}-${process.arch}`,
+        environment: process.env.TEST_ENV ?? 'demo',
+        baseUrl: testInfo.project.use.baseURL
+          ?? process.env.BASE_URL
+          ?? 'not recorded',
+      };
 
-      // 2. Run the test. Everything after this line executes once the test has finished.
+      await testInfo.attach('execution-metadata', {
+        body: Buffer.from(JSON.stringify(runtimeMetadata, null, 2)),
+        contentType: 'application/json',
+      });
+
+      const events: string[] = [];
+
+      page.on('console', (message) =>
+        message.type() === 'error' &&
+        events.push(`[console.error] ${message.text()}`)
+      );
+
+      page.on('pageerror', (error) =>
+        events.push(`[pageerror] ${error.message}`)
+      );
+
+      page.on('requestfailed', (request) =>
+        events.push(
+          `[requestfailed] ${request.method()} ${request.url()} - ${request.failure()?.errorText}`
+        )
+      );
+
       await use();
 
-      // 3. Teardown: only attach when the outcome differs from what was expected.
-      //    (`expectedStatus` is 'passed' normally, so this means "the test failed or timed out".)
       if (testInfo.status !== testInfo.expectedStatus) {
         await testInfo.attach('failure-context', {
-          body: [`URL at failure: ${page.url()}`, '', ...(events.length ? events : ['No browser errors captured'])].join('\n'),
+          body: [
+            `URL at failure: ${page.url()}`,
+            '',
+            ...(events.length ? events : ['No browser errors captured']),
+          ].join('\n'),
           contentType: 'text/plain',
         });
       }
     },
-    // `auto: true` makes this run for every test automatically, so no spec has to opt in.
     { auto: true },
   ],
 });

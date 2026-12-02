@@ -21,4 +21,36 @@ In CI, the same Markdown is written to the GitHub job summary and the full `repo
 | firefox | 36 | | | | |
 | webkit | 36 | | | | |
 
+# Execution Evidence Record
+
+The run-specific report is generated at `reports/EXECUTION_REPORT.md`.
+The machine-readable evidence inventory is
+`reports/evidence-manifest.json`.
+
+## Validation completed for the reporting update
+
+| Check | Result |
+|---|---|
+| TypeScript type-check | Passed (`npm run typecheck`) |
+| Playwright test collection | 117 entries collected: 38 functional tests per browser plus 3 authentication setup projects |
+| Browser execution after this reporting update | Not completed in this environment |
+| Chromium / Firefox / WebKit pass-fail status | Not verified by this update |
+
+The local Playwright browser cache was unavailable, so a real browser
+run was not completed here. A test-listing command confirms collection
+only; it is not execution evidence and must not be reported as a pass.
+
+## Generate a fresh three-browser execution
+
+Run from the repository root after installing dependencies and browsers
+and configuring the target environment:
+
+```bash
+npm ci
+npx playwright install chromium firefox webkit
+npm test
+npm run summary
+npm run evidence
+npm run report
+
 Notes / defects found: _to be completed_
