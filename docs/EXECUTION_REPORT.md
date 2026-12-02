@@ -2,7 +2,7 @@
 
 **Status: not yet executed.**
 This project was authored in a sandbox with no network access to saucedemo.com and no browser binaries, so the suite
-was validated statically only (`tsc --noEmit` passes; `playwright test --list` discovers 109 tests = 36 x 3 browsers + 1 setup).
+was validated statically only (`tsc --noEmit` passes; `playwright test --list` lists 111 entries = 36 tests x 3 browsers + 3 login setups, one per browser).
 No pass/fail numbers are claimed here.
 
 ## Generate the real report

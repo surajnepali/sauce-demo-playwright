@@ -2,6 +2,8 @@
 
 Application: https://www.saucedemo.com | Automation: Playwright | Browsers: Chromium, Firefox, WebKit
 Priority: P0 = release blocker, P1 = core, P2 = secondary. Type: Pos = positive, Neg = negative.
+Users and the base URL come from the selected environment (`.env.<name>` locally, GitHub Environment in CI); the demo values are shown below.
+Titles in the code start with the case ID, so every row below maps to a test by name (`npx playwright test -g "TC-CART-002"`).
 
 ## 1. Authentication (`tests/auth/login.spec.ts`)
 | ID | Scenario | Type | Pri | Tags | Expected result |
@@ -41,7 +43,7 @@ Priority: P0 = release blocker, P1 = core, P2 = secondary. Type: Pos = positive,
 
 ## 5. Coverage summary
 - Required negatives: locked-out user, invalid credentials, empty fields, unauthorised access, 3 checkout validations, cancel (more than the 2 required).
-- 36 tests per browser; 108 across 3 browsers, plus 1 setup test.
+- 36 tests per browser; 108 across 3 browsers, plus one login setup per browser (3).
 
 ## 6. Out of scope (and why)
 - Visual/pixel comparison, accessibility audits, performance budgets: separate suites.
