@@ -1,7 +1,7 @@
 
 // Turns reports/results.json (Playwright JSON reporter) into a Markdown execution report.
 // Usage: npm run summary   -> writes reports/EXECUTION_REPORT.md (and appends to $GITHUB_STEP_SUMMARY in CI)
-import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
 
 import { relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
