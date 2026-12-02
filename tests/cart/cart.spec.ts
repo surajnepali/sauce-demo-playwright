@@ -66,4 +66,28 @@ test.describe('Cart', () => {
     await expect(inventoryPage.cartBadge).toHaveText('1');
     await expect(inventoryPage.removeButton(products.redTShirt)).toBeVisible();
   });
+
+
+  test('TC-CART-006 adding the same product again does not create a duplicate line', { tag: ['@cart', '@negative', '@regression'] }, async ({ inventoryPage, cartPage }) => {
+    await inventoryPage.addToCart(products.backpack);
+
+    await expect(inventoryPage.addToCartButton(products.backpack)).toHaveCount(0);
+    await expect(inventoryPage.removeButton(products.backpack)).toBeVisible();
+    await expect(inventoryPage.cartBadge).toHaveText('1');
+
+    await inventoryPage.openCart();
+    await expect(cartPage.items).toHaveCount(1);
+    await expect(cartPage.item(products.backpack)).toHaveCount(1);
+    await expect(cartPage.quantityOf(products.backpack)).toHaveText('1');
+  });
+
+  test('TC-CART-007 empty cart displays no products and keeps navigation available', { tag: ['@cart', '@regression'] }, async ({ cartPage }) => {
+    await cartPage.goto();
+
+    await expect(cartPage.title).toHaveText('Your Cart');
+    await expect(cartPage.items).toHaveCount(0);
+    await expect(cartPage.checkoutButton).toBeVisible();
+    await expect(cartPage.continueShoppingButton).toBeVisible();
+  });
+
 });

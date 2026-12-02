@@ -16,6 +16,12 @@ test.describe('Checkout - negative scenarios', () => {
 
       await expect(checkoutPage.error).toHaveText(error);
       await checkoutPage.expectOnStep('Checkout: Your Information'); // user is not advanced
+
+      await expect(checkoutPage.firstName).toHaveValue(customer.firstName);
+      await expect(checkoutPage.lastName).toHaveValue(customer.lastName);
+      await expect(checkoutPage.postalCode).toHaveValue(customer.postalCode);
+
+      await expect(checkoutPage.cartBadge).toHaveText('1');
     });
   }
 

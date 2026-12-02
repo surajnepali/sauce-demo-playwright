@@ -31,8 +31,22 @@ test.describe('Checkout - happy path', () => {
 
     await test.step('Verify the order overview and totals', async () => {
       await checkoutPage.expectOnStep('Checkout: Overview');
-      await expect(checkoutPage.items).toHaveCount(order.length);
-      await expect(checkoutPage.subtotalLabel).toHaveText(`Item total: ${formatUsd(subtotal)}`);
+      for (const product of order) {
+        const checkoutItem = checkoutPage.item(product);
+
+        await expect(checkoutItem).toBeVisible();
+        await expect(checkoutItem.getByTestId('inventory-item-name'))
+          .toHaveText(product.name);
+
+        await expect(checkoutItem.getByTestId('inventory-item-price'))
+          .toHaveText(formatUsd(product.priceCents));
+
+        await expect(checkoutItem.getByTestId('item-quantity'))
+          .toHaveText('1');
+      }
+
+      await expect(checkoutPage.subtotalLabel)
+        .toHaveText(`Item total: ${formatUsd(subtotal)}`);
 
       const summary = await checkoutPage.summaryCents();
       expect(summary.subtotal, 'subtotal equals the sum of item prices').toBe(subtotal);

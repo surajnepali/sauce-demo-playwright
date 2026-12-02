@@ -33,6 +33,8 @@ test.describe('Login', () => {
     await loginPage.login({ username: '', password: users.standard.password });
 
     await expect(loginPage.error).toHaveText('Epic sadface: Username is required');
+    await expect(loginPage.loginButton).toBeVisible();
+    await expect(loginPage.username).toBeVisible();
   });
 
   test('TC-LOGIN-005 empty password is rejected', { tag: ['@auth', '@negative'] }, async ({ loginPage }) => {
