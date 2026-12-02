@@ -1,87 +1,167 @@
+
 name: Playwright E2E
 
 on:
   pull_request:
+
   push:
     branches: [main]
+
   schedule:
-    - cron: '0 2 * * *'        # nightly full regression, 02:00 UTC (demo environment)
+    - cron: '0 2 * * *'
+
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Environment to test'
+        description: Environment to test
         type: choice
-        options: [demo, qa, uat, staging]
+        options:
+          - demo
+          - qa
+          - uat
+          - staging
         default: demo
 
 concurrency:
-  group: e2e-${{ github.ref }}-${{ inputs.environment || 'default' }}
+  group: e2e-${{ github.workflow }}-${{ github.ref }}-${{ inputs.environment || 'demo' }}
   cancel-in-progress: true
 
 jobs:
-  # Fast gate on every PR: smoke only, one browser, demo environment (~1-2 min)
+
+  # PR smoke tests on Chromium.
   smoke:
     if: github.event_name == 'pull_request'
+
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    environment: demo
+
+    env:
+      TEST_ENV: demo
+      BASE_URL: ${{ vars.BASE_URL }}
+
+      STANDARD_USERNAME: ${{ secrets.STANDARD_USERNAME }}
+      STANDARD_PASSWORD: ${{ secrets.STANDARD_PASSWORD }}
+
+      PROBLEM_USERNAME: ${{ secrets.PROBLEM_USERNAME }}
+      PROBLEM_PASSWORD: ${{ secrets.PROBLEM_PASSWORD }}
+
+      PERFORMANCE_GLITCH_USERNAME: ${{ secrets.PERFORMANCE_GLITCH_USERNAME }}
+      PERFORMANCE_GLITCH_PASSWORD: ${{ secrets.PERFORMANCE_GLITCH_PASSWORD }}
+
+      ERROR_USERNAME: ${{ secrets.ERROR_USERNAME }}
+      ERROR_PASSWORD: ${{ secrets.ERROR_PASSWORD }}
+
+      VISUAL_USERNAME: ${{ secrets.VISUAL_USERNAME }}
+      VISUAL_PASSWORD: ${{ secrets.VISUAL_PASSWORD }}
+
+      LOCKED_OUT_USERNAME: ${{ secrets.LOCKED_OUT_USERNAME }}
+      LOCKED_OUT_PASSWORD: ${{ secrets.LOCKED_OUT_PASSWORD }}
+
+      INVALID_USERNAME: ${{ secrets.INVALID_USERNAME }}
+      INVALID_PASSWORD: ${{ secrets.INVALID_PASSWORD }}
+
+      PW_WORKERS: '2'
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
+        with:
+          node-version: 20
+          cache: npm
+
       - run: npm ci
+
+      - run: npm run typecheck
+
       - run: npx playwright install --with-deps chromium
+
       - run: npx playwright test --project=chromium --grep @smoke
-      - if: always()
+
+      - name: Generate execution summary
+        if: always() && hashFiles('reports/results.json') != ''
         run: npm run summary
-      - if: always()
+
+      - name: Upload smoke diagnostics
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: smoke-report
           path: reports/
+          if-no-files-found: warn
           retention-days: 14
 
-  # Full regression: all browsers in parallel. Environment comes from the manual input
-  # (push/schedule use demo). For qa/uat/staging, define a GitHub *Environment* of the same name
-  # holding the variable BASE_URL and the credential secrets listed below.
+  # Full regression across all browsers.
   regression:
     if: github.event_name != 'pull_request'
+
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     environment: ${{ inputs.environment || 'demo' }}
+
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser:
+          - chromium
+          - firefox
+          - webkit
+
     env:
       TEST_ENV: ${{ inputs.environment || 'demo' }}
-      # Unset values arrive as empty strings and are ignored (the demo environment uses .env.demo instead).
       BASE_URL: ${{ vars.BASE_URL }}
+
       STANDARD_USERNAME: ${{ secrets.STANDARD_USERNAME }}
       STANDARD_PASSWORD: ${{ secrets.STANDARD_PASSWORD }}
+
       PROBLEM_USERNAME: ${{ secrets.PROBLEM_USERNAME }}
       PROBLEM_PASSWORD: ${{ secrets.PROBLEM_PASSWORD }}
+
       PERFORMANCE_GLITCH_USERNAME: ${{ secrets.PERFORMANCE_GLITCH_USERNAME }}
       PERFORMANCE_GLITCH_PASSWORD: ${{ secrets.PERFORMANCE_GLITCH_PASSWORD }}
+
       ERROR_USERNAME: ${{ secrets.ERROR_USERNAME }}
       ERROR_PASSWORD: ${{ secrets.ERROR_PASSWORD }}
+
       VISUAL_USERNAME: ${{ secrets.VISUAL_USERNAME }}
       VISUAL_PASSWORD: ${{ secrets.VISUAL_PASSWORD }}
+
       LOCKED_OUT_USERNAME: ${{ secrets.LOCKED_OUT_USERNAME }}
       LOCKED_OUT_PASSWORD: ${{ secrets.LOCKED_OUT_PASSWORD }}
+
       INVALID_USERNAME: ${{ secrets.INVALID_USERNAME }}
       INVALID_PASSWORD: ${{ secrets.INVALID_PASSWORD }}
+
+      PW_WORKERS: '2'
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
+        with:
+          node-version: 20
+          cache: npm
+
       - run: npm ci
+
+      - run: npm run typecheck
+
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+
       - run: npx playwright test --project=${{ matrix.browser }}
-      - if: always()
+
+      - name: Generate execution summary
+        if: always() && hashFiles('reports/results.json') != ''
         run: npm run summary
-      - if: always()
+
+      - name: Upload browser diagnostics
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: report-${{ inputs.environment || 'demo' }}-${{ matrix.browser }}
           path: reports/
+          if-no-files-found: warn
           retention-days: 14

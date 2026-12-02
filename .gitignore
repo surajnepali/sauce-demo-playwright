@@ -1,10 +1,15 @@
+
 node_modules/
+
 .auth/
+
 reports/
 test-results/
 playwright-report/
-# real env files stay out of git; the demo file and the template are committed on purpose
+
+# Keep local environment files and credentials out of Git.
 .env
 .env.*
-.env.demo
-.env.template
+
+# Keep the example environment template tracked.
+!.env.template

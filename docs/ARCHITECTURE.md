@@ -1,53 +1,229 @@
+
 # Automation Architecture and Key Decisions
 
 ## Layers
-```
+
+```text
 Specs (tests/)            what is verified; assertions live here
    |
 Fixtures (src/fixtures)   wiring: page objects, diagnostics, logged-out override
    |
 Page objects (src/pages)  how the UI is driven; locators + actions
    |
-Data / Utils (src/data, src/utils)   catalogue, users, customers, price maths
+Data / Utils (src/data, src/utils)
+                           catalogue, users, customers, price maths
    |
-Config (src/config/env.ts)           selects, loads and validates the environment (TEST_ENV)
+Config (src/config/env.ts)
+                           selects, loads and validates the environment
 ```
-Page objects use inheritance to avoid duplication: `BasePage` owns `goto()` (template method: navigate, then call the page's own `expectLoaded()`), and `SecuredPage` owns the header and product-card locators shared by all logged-in pages.
+
+Page objects use inheritance to avoid duplication:
+
+- `BasePage` owns `goto()`.
+- `BasePage.goto()` navigates and then calls the page's own `expectLoaded()`.
+- `SecuredPage` owns the shared header and product-card locators.
+- Inventory, Cart and Checkout inherit common authenticated-page behaviour.
+- LoginPage extends BasePage.
 
 Specs never contain selectors; page objects never contain business assertions.
 
 ## Key decisions
+
 | Decision | Why |
 |---|---|
 | Page objects + custom fixtures | One place to fix when the UI changes; specs read like the user journey |
-| `getByTestId` (set to `data-test`) and `getByRole` | Survive layout/CSS changes; no XPath |
-| Login once per browser via a `setup-<browser>` project + `storageState` (so a CI job needs only its own browser) | Removes login from ~100 tests; faster and less flaky. Login tests opt out with `loggedOut` |
-| Environment selected by `TEST_ENV`, loaded by `src/config/env.ts` | One validated entry point for any number of environments (`.env.qa`, `.env.uat`, ...); no secrets in code or git; CI secrets override files; fails fast on missing values; prod blocked unless explicitly allowed |
-| Catalogue in `src/data/products.ts`, prices in cents | One source of truth; no float errors; tests assert against expected data, not against what the page happens to show |
-| Totals asserted as arithmetic (subtotal = sum, total = subtotal + tax) | Catches calculation bugs without hard-coding every combination |
-| Auto-waiting + web-first assertions, zero `waitForTimeout` | Removes the main cause of flakiness. `test.slow()` used only for `performance_glitch_user` |
-| `test.step` in the E2E journey | Report shows exactly which step failed |
-| Data-driven negative cases (arrays in `src/data`) | New case = one data row |
-| Independent tests, `fullyParallel: true` | Cart lives in each test's own browser context, so no cleanup and safe parallelism |
-| Diagnostics fixture | Failing tests carry URL + console/page errors in the report, not only a screenshot |
-| Trace on first retry, screenshot + video on failure | Debug CI failures without re-running; keeps artifacts small on green runs |
-| Retries: 0 locally, 1 in CI | Retry detects flakiness (shown as "flaky" in report) instead of hiding it |
-| `forbidOnly` in CI | A stray `test.only` can't silently skip the suite |
-| JSON + JUnit + HTML reporters | HTML for humans, JUnit for CI dashboards, JSON feeds `generate-summary.mjs` |
+| `getByTestId` and `getByRole` | Stable locators that survive layout and CSS changes |
+| Login once per browser using setup projects | Avoids repeating authentication across tests |
+| Environment selected by `TEST_ENV` | Supports multiple environments without hardcoding credentials |
+| Product catalogue in `src/data/products.ts` | One source of truth for expected product data |
+| Prices stored in cents | Avoids floating-point arithmetic issues |
+| Totals asserted through arithmetic | Detects subtotal, tax and total calculation problems |
+| Auto-waiting and web-first assertions | Reduces flaky tests without arbitrary sleeps |
+| `test.step()` | Makes the checkout journey easier to understand in reports |
+| Data-driven negative scenarios | New negative cases can be added through test data |
+| Independent tests and `fullyParallel` | Supports reliable parallel execution |
+| Diagnostics fixture | Attaches failure context to test results |
+| Trace, screenshot and video on failure | Supports debugging of failed test executions |
+| One CI retry and zero local retries | Helps identify flaky tests without hiding failures |
+| `forbidOnly` in CI | Prevents accidental execution of an incomplete test suite |
+| HTML, JSON and JUnit reporters | Supports human-readable reports and CI integrations |
 
-## Known limits
-- SauceDemo has no API, so setup is UI-only (cookie-based session). On a real app, create data via API and keep UI tests short.
-- Tax is asserted within 1 cent of 8% to tolerate rounding differences.
-- Every environment must provide all seven credential pairs (see `CREDENTIAL_ROLES` in `src/config/env.ts`); trim that list and `src/data/users.ts` if an environment lacks a user type.
-- Selectors and the product catalogue are specific to SauceDemo; a different application needs its own page objects and data. The framework structure carries over unchanged.
+## Playwright configuration
 
-## Integrating into a team CI/CD pipeline
-1. **PR gate (minutes):** run `@smoke` on Chromium for every pull request (workflow job `smoke`). Make it a *required status check* on `main` so broken journeys can't merge.
-2. **Post-merge / nightly (full regression):** all three browsers in a matrix, in parallel (job `regression`). Add `--shard=1/N` per job if run time grows beyond ~10 minutes.
-3. **Deploy pipeline:** after deploying to staging, trigger the suite with `TEST_ENV=staging`; promote to production only if smoke passes. After a production deploy, run smoke read-only as a post-deploy check (requires `ALLOW_PROD=true`, deliberately explicit).
-4. **Environments and secrets:** No env file is committed. Locally each environment lives in a gitignored `.env.<name>`; in CI every environment, demo included, is created as a GitHub *Environment* of the same name holding the variable `BASE_URL` and the credential secrets (names are in `.env.template`). The workflow's manual **Run workflow** dropdown picks the environment; protection rules (required reviewers) on `uat`/`staging` give you an approval gate for free.
-   - Promotion pattern: after a deploy job to qa, run the suite with `TEST_ENV=qa` (smoke first, then regression); promote to uat only if it passes, and repeat. Reuse this workflow via `workflow_call` or trigger it from the deploy pipeline.
-5. **Visibility:** upload `reports/` as artifacts (HTML report, traces, JUnit); `npm run summary` writes the results table to the job summary; publish JUnit to the CI test dashboard; send nightly failures to the team channel.
-6. **Flaky-test policy:** a test marked "flaky" in the report gets a ticket and is fixed or quarantined (`test.fixme` with ticket link) within the sprint. Don't raise retries to make it green.
-7. **Ownership and review:** the QA lead reviews framework changes; developers add `data-test` attributes with new UI; each new feature ships with a smoke or regression test in the same PR.
-8. **Metrics to watch:** pass rate, flaky rate, suite duration, and critical-flow coverage; review monthly.
+The configuration supports:
+
+- Chromium, Firefox and WebKit.
+- Parallel test execution.
+- Configurable worker count through `PW_WORKERS`.
+- CI-specific retries.
+- Environment metadata.
+- HTML, JSON and JUnit reporting.
+- Screenshot, video and trace retention on failure.
+- Browser-specific authentication setup.
+
+## Environment management
+
+The environment is selected through `TEST_ENV`.
+
+Supported environments:
+
+- demo
+- qa
+- uat
+- staging
+
+Each environment has its own local `.env.<name>` file.
+
+CI environments use GitHub Environment variables and secrets.
+
+Environment validation happens before test execution.
+
+Production environments require explicit permission through `ALLOW_PROD=true`.
+
+## Authentication strategy
+
+Authentication is performed through Playwright setup projects.
+
+Each browser has its own authentication setup.
+
+The authenticated storage state is reused by tests belonging to that browser.
+
+Login tests use the logged-out fixture so they can test authentication independently.
+
+Authentication state is stored locally and excluded from Git.
+
+## Reporting and diagnostics
+
+The framework generates:
+
+- HTML reports
+- JSON reports
+- JUnit reports
+- Screenshots on failure
+- Videos on failure
+- Playwright traces on failure
+
+The diagnostics fixture attaches:
+
+- Current URL
+- Browser console errors
+- Page errors
+- Failed network requests
+
+The execution summary is generated from the JSON report.
+
+## CI/CD integration
+
+### 1. Pull request smoke testing
+
+Every pull request executes the Chromium smoke suite.
+
+The smoke workflow should be configured as a required status check on the main branch.
+
+### 2. Full regression
+
+Pushes to main and scheduled nightly executions run the complete regression suite.
+
+The regression workflow uses a browser matrix:
+
+- Chromium
+- Firefox
+- WebKit
+
+Each browser executes independently.
+
+### 3. Environment-based testing
+
+Manual workflow execution supports:
+
+- demo
+- qa
+- uat
+- staging
+
+Each environment must have its own GitHub Environment configuration.
+
+### 4. Deployment pipeline
+
+A recommended deployment sequence:
+
+```text
+Code change
+    |
+Pull Request
+    |
+Chromium Smoke Tests
+    |
+Merge to Main
+    |
+Deploy to QA
+    |
+QA Smoke + Regression
+    |
+Deploy to UAT
+    |
+UAT Approval
+    |
+UAT Smoke + Regression
+    |
+Production Deployment
+    |
+Post-deployment Smoke Tests
+```
+
+Production testing should be explicitly authorized and should avoid destructive operations.
+
+### 5. Reports and visibility
+
+Upload reports as GitHub artifacts.
+
+Publish JUnit results to the CI test dashboard.
+
+Use the generated execution summary to communicate:
+
+- Passed tests
+- Failed tests
+- Skipped tests
+- Flaky tests
+- Browser-specific failures
+- Execution duration
+
+### 6. Flaky-test management
+
+A test that passes only after a retry should be investigated.
+
+Do not increase retries just to make the suite green.
+
+Create a defect or maintenance ticket for recurring flaky tests.
+
+### 7. QA ownership
+
+The QA Lead should:
+
+- Review framework changes.
+- Maintain test coverage.
+- Review flaky tests.
+- Monitor regression results.
+- Coordinate locator changes with developers.
+- Ensure new features include appropriate automated tests.
+
+### 8. Metrics
+
+Track:
+
+- Pass rate
+- Failure rate
+- Flaky-test rate
+- Regression execution duration
+- Critical user journey coverage
+- Browser-specific failures
+
+Review these metrics regularly to maintain framework reliability.
+
+## Known limitations
+
+- SauceDemo does not provide a public API for test data setup.
+- Authentication setup is therefore UI-based.
+- Tax calculations allow a one-cent rounding tolerance.
+- Selectors and product data are specific to SauceDemo.
+- The framework architecture can be reused for other applications, but application-specific page objects and data must be replaced.

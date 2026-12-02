@@ -15,7 +15,13 @@
     "typecheck": "tsc --noEmit",
     "install:browsers": "playwright install --with-deps",
     "test:qa": "cross-env TEST_ENV=qa playwright test",
-    "test:smoke:qa": "cross-env TEST_ENV=qa playwright test --project=chromium --grep @smoke"
+    "test:smoke:qa": "cross-env TEST_ENV=qa playwright test --project=chromium --grep @smoke",
+    "test:firefox": "playwright test --project=firefox",
+    "test:webkit": "playwright test --project=webkit",
+    "test:uat": "cross-env TEST_ENV=uat playwright test",
+    "test:smoke:uat": "cross-env TEST_ENV=uat playwright test --project=chromium --grep @smoke",
+    "test:staging": "cross-env TEST_ENV=staging playwright test",
+    "test:smoke:staging": "cross-env TEST_ENV=staging playwright test --project=chromium --grep @smoke"
   },
   "devDependencies": {
     "@playwright/test": "^1.50.0",
