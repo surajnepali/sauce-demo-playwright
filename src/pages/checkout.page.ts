@@ -1,76 +1,104 @@
+
 import { type Locator, type Page, expect } from '@playwright/test';
 import type { Customer } from '../data/customers';
 import { parseCents } from '../utils/price';
 import { SecuredPage } from './secured.page';
 
-/** Covers the three checkout screens: info (step one), overview (step two) and complete. */
+export type CheckoutStep =
+  | 'Checkout: Your Information'
+  | 'Checkout: Overview'
+  | 'Checkout: Complete!';
+
+export type OrderSummaryCents = {
+  subtotal: number;
+  tax: number;
+  total: number;
+};
+
 export class CheckoutPage extends SecuredPage {
-  // goto() lands on step one; later steps are reached by the user flow and checked with expectOnStep().
   protected readonly path = '/checkout-step-one.html';
   protected readonly expectedTitle = 'Checkout: Your Information';
 
-  // step one
-  readonly firstName: Locator;
-  readonly lastName: Locator;
-  readonly postalCode: Locator;
-  readonly continueButton: Locator;
-  readonly cancelButton: Locator;
-  readonly error: Locator;
-  // step two
-  readonly subtotalLabel: Locator;
-  readonly taxLabel: Locator;
-  readonly totalLabel: Locator;
-  readonly finishButton: Locator;
-  // complete
-  readonly completeHeader: Locator;
-  readonly completeText: Locator;
-  readonly backHomeButton: Locator;
+  private readonly firstNameInput: Locator;
+  private readonly lastNameInput: Locator;
+  private readonly postalCodeInput: Locator;
+  private readonly continueAction: Locator;
+  private readonly cancelAction: Locator;
+  private readonly validationError: Locator;
+  private readonly subtotal: Locator;
+  private readonly tax: Locator;
+  private readonly total: Locator;
+  private readonly finishAction: Locator;
+  private readonly confirmationHeader: Locator;
+  private readonly confirmationText: Locator;
+  private readonly returnHomeAction: Locator;
 
   constructor(page: Page) {
     super(page);
-    this.firstName = page.getByTestId('firstName');
-    this.lastName = page.getByTestId('lastName');
-    this.postalCode = page.getByTestId('postalCode');
-    this.continueButton = page.getByTestId('continue');
-    this.cancelButton = page.getByTestId('cancel');
-    this.error = page.getByTestId('error');
 
-    this.subtotalLabel = page.getByTestId('subtotal-label');
-    this.taxLabel = page.getByTestId('tax-label');
-    this.totalLabel = page.getByTestId('total-label');
-    this.finishButton = page.getByTestId('finish');
-
-    this.completeHeader = page.getByTestId('complete-header');
-    this.completeText = page.getByTestId('complete-text');
-    this.backHomeButton = page.getByTestId('back-to-products');
+    this.firstNameInput = page.getByTestId('firstName');
+    this.lastNameInput = page.getByTestId('lastName');
+    this.postalCodeInput = page.getByTestId('postalCode');
+    this.continueAction = page.getByTestId('continue');
+    this.cancelAction = page.getByTestId('cancel');
+    this.validationError = page.getByTestId('error');
+    this.subtotal = page.getByTestId('subtotal-label');
+    this.tax = page.getByTestId('tax-label');
+    this.total = page.getByTestId('total-label');
+    this.finishAction = page.getByTestId('finish');
+    this.confirmationHeader = page.getByTestId('complete-header');
+    this.confirmationText = page.getByTestId('complete-text');
+    this.returnHomeAction = page.getByTestId('back-to-products');
   }
 
-  async fillCustomerInfo(customer: Customer) {
-    await this.firstName.fill(customer.firstName);
-    await this.lastName.fill(customer.lastName);
-    await this.postalCode.fill(customer.postalCode);
+  get firstName(): Locator { return this.firstNameInput; }
+  get lastName(): Locator { return this.lastNameInput; }
+  get postalCode(): Locator { return this.postalCodeInput; }
+  get error(): Locator { return this.validationError; }
+  get subtotalLabel(): Locator { return this.subtotal; }
+  get taxLabel(): Locator { return this.tax; }
+  get totalLabel(): Locator { return this.total; }
+  get completeHeader(): Locator { return this.confirmationHeader; }
+  get completeText(): Locator { return this.confirmationText; }
+
+  async fillCustomerInfo(customer: Customer): Promise<void> {
+    await this.firstNameInput.fill(customer.firstName);
+    await this.lastNameInput.fill(customer.lastName);
+    await this.postalCodeInput.fill(customer.postalCode);
   }
 
-  async submitCustomerInfo(customer: Customer) {
+  async submitCustomerInfo(customer: Customer): Promise<void> {
     await this.fillCustomerInfo(customer);
-    await this.continueButton.click();
+    await this.continueAction.click();
   }
 
-  async finish() {
-    await this.finishButton.click();
+  async finish(): Promise<void> {
+    await this.finishAction.click();
   }
 
-  /** Reads the order summary as numbers (cents) so tests can assert on arithmetic. */
-  async summaryCents() {
-    const [subtotal, tax, total] = await Promise.all([
-      this.subtotalLabel.innerText(),
-      this.taxLabel.innerText(),
-      this.totalLabel.innerText(),
+  async cancel(): Promise<void> {
+    await this.cancelAction.click();
+  }
+
+  async returnHome(): Promise<void> {
+    await this.returnHomeAction.click();
+  }
+
+  async summaryCents(): Promise<OrderSummaryCents> {
+    const [subtotalText, taxText, totalText] = await Promise.all([
+      this.subtotal.innerText(),
+      this.tax.innerText(),
+      this.total.innerText(),
     ]);
-    return { subtotal: parseCents(subtotal), tax: parseCents(tax), total: parseCents(total) };
+
+    return {
+      subtotal: parseCents(subtotalText),
+      tax: parseCents(taxText),
+      total: parseCents(totalText),
+    };
   }
 
-  async expectOnStep(title: 'Checkout: Your Information' | 'Checkout: Overview' | 'Checkout: Complete!') {
+  async expectOnStep(title: CheckoutStep): Promise<void> {
     await expect(this.title).toHaveText(title);
   }
 }

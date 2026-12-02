@@ -26,7 +26,7 @@ test.describe('Checkout - negative scenarios', () => {
   }
 
   test('TC-CHK-N02 cancelling returns to the cart with items intact', { tag: ['@checkout', '@negative', '@regression'] }, async ({ checkoutPage, cartPage }) => {
-    await checkoutPage.cancelButton.click();
+    await checkoutPage.cancel();
 
     await expect(cartPage.title).toHaveText('Your Cart');
     await expect(cartPage.item(products.onesie)).toBeVisible();

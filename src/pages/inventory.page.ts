@@ -1,3 +1,4 @@
+
 import { type Locator, type Page, expect } from '@playwright/test';
 import type { Product } from '../data/products';
 import { parseCents } from '../utils/price';
@@ -9,13 +10,22 @@ export class InventoryPage extends SecuredPage {
   protected readonly path = '/inventory.html';
   protected readonly expectedTitle = 'Products';
 
-  readonly names: Locator;
-  readonly sortDropdown: Locator;
+  private readonly productNames: Locator;
+  private readonly productSort: Locator;
 
   constructor(page: Page) {
     super(page);
-    this.names = page.getByTestId('inventory-item-name');
-    this.sortDropdown = page.getByTestId('product-sort-container');
+
+    this.productNames = page.getByTestId('inventory-item-name');
+    this.productSort = page.getByTestId('product-sort-container');
+  }
+
+  get names(): Locator {
+    return this.productNames;
+  }
+
+  get sortDropdown(): Locator {
+    return this.productSort;
   }
 
   addToCartButton(product: Product): Locator {
@@ -26,29 +36,33 @@ export class InventoryPage extends SecuredPage {
     return this.page.getByTestId(`remove-${product.id}`);
   }
 
+  /** Adds one or more products to the cart. */
   async addToCart(...products: Product[]): Promise<void> {
     for (const product of products) {
       await this.addToCartButton(product).click();
-      await expect(this.removeButton(product)).toBeVisible(); // button flips once the add registered
+      await expect(this.removeButton(product)).toBeVisible();
     }
   }
 
+  /** Removes a product from the cart. */
   async removeFromCart(product: Product): Promise<void> {
     await this.removeButton(product).click();
     await expect(this.addToCartButton(product)).toBeVisible();
   }
 
   async sortBy(option: SortOption): Promise<void> {
-    await this.sortDropdown.selectOption(option);
+    await this.productSort.selectOption(option);
   }
 
-  /** Names in the order currently displayed. Call after a web-first assertion so the list has settled. */
   async displayedNames(): Promise<string[]> {
-    return this.names.allTextContents();
+    return this.productNames.allTextContents();
   }
 
   async displayedPricesCents(): Promise<number[]> {
-    const texts = await this.page.getByTestId('inventory-item-price').allTextContents();
+    const texts = await this.page
+      .getByTestId('inventory-item-price')
+      .allTextContents();
+
     return texts.map(parseCents);
   }
 }

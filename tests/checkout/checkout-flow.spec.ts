@@ -62,7 +62,7 @@ test.describe('Checkout - happy path', () => {
     });
 
     await test.step('Return home: cart is empty after the order', async () => {
-      await checkoutPage.backHomeButton.click();
+      await checkoutPage.returnHome();
       await expect(inventoryPage.title).toHaveText('Products');
       await expect(inventoryPage.cartBadge).toHaveCount(0);
     });

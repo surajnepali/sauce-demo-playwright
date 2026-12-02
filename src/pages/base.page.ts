@@ -1,29 +1,21 @@
+
 import { type Page } from '@playwright/test';
 
 /**
- * Root of the page-object hierarchy.
+ * Shared contract for every page object.
  *
- * Template Method pattern: `goto()` fixes the algorithm (navigate, then confirm the page loaded)
- * and each subclass supplies only the parts that differ (`path` and `expectLoaded`).
- * Subclasses therefore never re-implement navigation.
- *
- *   BasePage
- *    |- LoginPage            (public page, no header)
- *    `- SecuredPage          (logged-in pages: shared header + product card locator)
- *        |- InventoryPage
- *        |- CartPage
- *        `- CheckoutPage
+ * goto() is the Template Method: navigation is always followed
+ * by the subclass-specific expectLoaded() check.
  */
 export abstract class BasePage {
-  /** URL path relative to `baseURL`, e.g. '/cart.html'. */
   protected abstract readonly path: string;
 
   constructor(protected readonly page: Page) {}
 
-  /** Asserts the page is ready, using a page-specific web-first assertion (no sleeps). */
+  /** Confirms that this particular page is ready for interaction. */
   abstract expectLoaded(): Promise<void>;
 
-  /** Navigates to this page and waits until it is actually usable. Shared by every page. */
+  /** Navigates and verifies that the page is ready. */
   async goto(): Promise<void> {
     await this.page.goto(this.path);
     await this.expectLoaded();

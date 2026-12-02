@@ -60,7 +60,7 @@ test.describe('Cart', () => {
   test('TC-CART-005 cart contents persist when continuing shopping', { tag: ['@cart', '@regression'] }, async ({ inventoryPage, cartPage }) => {
     await inventoryPage.addToCart(products.redTShirt);
     await inventoryPage.openCart();
-    await cartPage.continueShoppingButton.click();
+    await cartPage.continueShopping();
 
     await expect(inventoryPage.title).toHaveText('Products');
     await expect(inventoryPage.cartBadge).toHaveText('1');
