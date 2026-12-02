@@ -37,7 +37,8 @@ const projects = [...new Set(real.map((r) => r.project))];
 
 let md = `# Test Execution Report\n\n`;
 md += `- **Generated:** ${new Date().toISOString()}\n`;
-md += `- **Target:** ${data.config?.projects?.[0]?.use?.baseURL ?? process.env.BASE_URL ?? 'https://www.saucedemo.com'}\n`;
+md += `- **Environment:** ${data.config?.metadata?.environment ?? 'n/a'}\n`;
+md += `- **Target:** ${data.config?.metadata?.baseUrl ?? process.env.BASE_URL ?? 'n/a'}\n`;
 md += `- **Playwright:** ${data.config?.version ?? 'n/a'}  |  **Workers:** ${data.config?.workers ?? 'n/a'}  |  **Wall time:** ${secs(data.stats?.duration ?? 0)}\n\n`;
 md += `## Summary\n\n| Total | Passed | Failed | Flaky | Skipped | Pass rate |\n|---|---|---|---|---|---|\n`;
 md += `| ${real.length} | ${passed} | ${failed} | ${flaky} | ${skipped} | ${pct(passed + flaky, executed)}% |\n\n`;

@@ -1,38 +1,21 @@
 import { type Locator, type Page, expect } from '@playwright/test';
 import type { Product } from '../data/products';
 import { parseCents } from '../utils/price';
+import { SecuredPage } from './secured.page';
 
 export type SortOption = 'az' | 'za' | 'lohi' | 'hilo';
 
-export class InventoryPage {
-  readonly title: Locator;
-  readonly items: Locator;
+export class InventoryPage extends SecuredPage {
+  protected readonly path = '/inventory.html';
+  protected readonly expectedTitle = 'Products';
+
   readonly names: Locator;
-  readonly cartBadge: Locator;
-  readonly cartLink: Locator;
   readonly sortDropdown: Locator;
-  readonly menuButton: Locator;
-  readonly logoutLink: Locator;
 
-  constructor(private readonly page: Page) {
-    this.title = page.getByTestId('title');
-    this.items = page.getByTestId('inventory-item');
+  constructor(page: Page) {
+    super(page);
     this.names = page.getByTestId('inventory-item-name');
-    this.cartBadge = page.getByTestId('shopping-cart-badge');
-    this.cartLink = page.getByTestId('shopping-cart-link');
     this.sortDropdown = page.getByTestId('product-sort-container');
-    this.menuButton = page.getByRole('button', { name: 'Open Menu' });
-    this.logoutLink = page.getByTestId('logout-sidebar-link');
-  }
-
-  async goto() {
-    await this.page.goto('/inventory.html');
-    await expect(this.title).toHaveText('Products');
-  }
-
-  /** The card for one product, scoped by its name. */
-  item(product: Product): Locator {
-    return this.items.filter({ has: this.page.getByTestId('inventory-item-name').getByText(product.name, { exact: true }) });
   }
 
   addToCartButton(product: Product): Locator {
@@ -43,29 +26,20 @@ export class InventoryPage {
     return this.page.getByTestId(`remove-${product.id}`);
   }
 
-  async addToCart(...products: Product[]) {
+  async addToCart(...products: Product[]): Promise<void> {
     for (const product of products) {
       await this.addToCartButton(product).click();
       await expect(this.removeButton(product)).toBeVisible(); // button flips once the add registered
     }
   }
 
-  async removeFromCart(product: Product) {
+  async removeFromCart(product: Product): Promise<void> {
     await this.removeButton(product).click();
     await expect(this.addToCartButton(product)).toBeVisible();
   }
 
-  async sortBy(option: SortOption) {
+  async sortBy(option: SortOption): Promise<void> {
     await this.sortDropdown.selectOption(option);
-  }
-
-  async openCart() {
-    await this.cartLink.click();
-  }
-
-  async logout() {
-    await this.menuButton.click();
-    await this.logoutLink.click();
   }
 
   /** Names in the order currently displayed. Call after a web-first assertion so the list has settled. */

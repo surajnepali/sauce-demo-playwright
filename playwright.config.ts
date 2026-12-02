@@ -1,8 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
-import dotenv from 'dotenv';
+import { env } from './src/config/env';   // loads + validates .env.demo (or $ENV_FILE)
 import { STORAGE_STATE } from './src/utils/paths';
-
-dotenv.config();
 
 const isCI = !!process.env.CI;
 
@@ -16,6 +14,8 @@ export default defineConfig({
   forbidOnly: isCI,                       // fail CI if someone commits test.only
   retries: isCI ? 1 : 0,                  // 1 retry in CI to *detect* flakiness, not hide it
   workers: isCI ? 2 : undefined,
+  // Shown in the HTML report and written to results.json (used by the execution summary).
+  metadata: { environment: env.name, baseUrl: env.baseUrl },
   timeout: 30_000,
   expect: { timeout: 5_000 },
 
@@ -28,7 +28,7 @@ export default defineConfig({
   ],
 
   use: {
-    baseURL: process.env.BASE_URL ?? 'https://www.saucedemo.com',
+    baseURL: env.baseUrl,
     testIdAttribute: 'data-test',         // SauceDemo uses data-test, not data-testid
     trace: 'on-first-retry',              // full trace when a retry happens (CI)
     screenshot: 'only-on-failure',

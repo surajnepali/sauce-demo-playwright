@@ -5,15 +5,21 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '0 2 * * *'        # nightly full regression, 02:00 UTC
+    - cron: '0 2 * * *'        # nightly full regression, 02:00 UTC (demo environment)
   workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to test'
+        type: choice
+        options: [demo, qa, uat, staging]
+        default: demo
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: e2e-${{ github.ref }}-${{ inputs.environment || 'default' }}
   cancel-in-progress: true
 
 jobs:
-  # Fast gate on every PR: smoke only, one browser (~1-2 min)
+  # Fast gate on every PR: smoke only, one browser, demo environment (~1-2 min)
   smoke:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -25,8 +31,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --project=chromium --grep @smoke
-        env:
-          SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
       - if: always()
         run: npm run summary
       - if: always()
@@ -36,15 +40,36 @@ jobs:
           path: reports/
           retention-days: 14
 
-  # Full regression on main / nightly: all browsers in parallel
+  # Full regression: all browsers in parallel. Environment comes from the manual input
+  # (push/schedule use demo). For qa/uat/staging, define a GitHub *Environment* of the same name
+  # holding the variable BASE_URL and the credential secrets listed below.
   regression:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: ${{ inputs.environment || 'demo' }}
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
+    env:
+      TEST_ENV: ${{ inputs.environment || 'demo' }}
+      # Unset values arrive as empty strings and are ignored (the demo environment uses .env.demo instead).
+      BASE_URL: ${{ vars.BASE_URL }}
+      STANDARD_USERNAME: ${{ secrets.STANDARD_USERNAME }}
+      STANDARD_PASSWORD: ${{ secrets.STANDARD_PASSWORD }}
+      PROBLEM_USERNAME: ${{ secrets.PROBLEM_USERNAME }}
+      PROBLEM_PASSWORD: ${{ secrets.PROBLEM_PASSWORD }}
+      PERFORMANCE_GLITCH_USERNAME: ${{ secrets.PERFORMANCE_GLITCH_USERNAME }}
+      PERFORMANCE_GLITCH_PASSWORD: ${{ secrets.PERFORMANCE_GLITCH_PASSWORD }}
+      ERROR_USERNAME: ${{ secrets.ERROR_USERNAME }}
+      ERROR_PASSWORD: ${{ secrets.ERROR_PASSWORD }}
+      VISUAL_USERNAME: ${{ secrets.VISUAL_USERNAME }}
+      VISUAL_PASSWORD: ${{ secrets.VISUAL_PASSWORD }}
+      LOCKED_OUT_USERNAME: ${{ secrets.LOCKED_OUT_USERNAME }}
+      LOCKED_OUT_PASSWORD: ${{ secrets.LOCKED_OUT_PASSWORD }}
+      INVALID_USERNAME: ${{ secrets.INVALID_USERNAME }}
+      INVALID_PASSWORD: ${{ secrets.INVALID_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,13 +77,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npx playwright test --project=${{ matrix.browser }}
-        env:
-          SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
       - if: always()
         run: npm run summary
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: report-${{ matrix.browser }}     # HTML report, traces, screenshots, videos, JUnit
+          name: report-${{ inputs.environment || 'demo' }}-${{ matrix.browser }}
           path: reports/
           retention-days: 14

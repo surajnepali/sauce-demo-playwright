@@ -1,10 +1,14 @@
 import { type Locator, type Page, expect } from '@playwright/test';
 import type { Customer } from '../data/customers';
 import { parseCents } from '../utils/price';
+import { SecuredPage } from './secured.page';
 
 /** Covers the three checkout screens: info (step one), overview (step two) and complete. */
-export class CheckoutPage {
-  readonly title: Locator;
+export class CheckoutPage extends SecuredPage {
+  // goto() lands on step one; later steps are reached by the user flow and checked with expectOnStep().
+  protected readonly path = '/checkout-step-one.html';
+  protected readonly expectedTitle = 'Checkout: Your Information';
+
   // step one
   readonly firstName: Locator;
   readonly lastName: Locator;
@@ -13,7 +17,6 @@ export class CheckoutPage {
   readonly cancelButton: Locator;
   readonly error: Locator;
   // step two
-  readonly items: Locator;
   readonly subtotalLabel: Locator;
   readonly taxLabel: Locator;
   readonly totalLabel: Locator;
@@ -23,8 +26,8 @@ export class CheckoutPage {
   readonly completeText: Locator;
   readonly backHomeButton: Locator;
 
-  constructor(private readonly page: Page) {
-    this.title = page.getByTestId('title');
+  constructor(page: Page) {
+    super(page);
     this.firstName = page.getByTestId('firstName');
     this.lastName = page.getByTestId('lastName');
     this.postalCode = page.getByTestId('postalCode');
@@ -32,7 +35,6 @@ export class CheckoutPage {
     this.cancelButton = page.getByTestId('cancel');
     this.error = page.getByTestId('error');
 
-    this.items = page.getByTestId('inventory-item');
     this.subtotalLabel = page.getByTestId('subtotal-label');
     this.taxLabel = page.getByTestId('tax-label');
     this.totalLabel = page.getByTestId('total-label');

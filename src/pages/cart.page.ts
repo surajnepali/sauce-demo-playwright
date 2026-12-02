@@ -1,26 +1,18 @@
-import { type Locator, type Page, expect } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 import type { Product } from '../data/products';
+import { SecuredPage } from './secured.page';
 
-export class CartPage {
-  readonly title: Locator;
-  readonly items: Locator;
+export class CartPage extends SecuredPage {
+  protected readonly path = '/cart.html';
+  protected readonly expectedTitle = 'Your Cart';
+
   readonly checkoutButton: Locator;
   readonly continueShoppingButton: Locator;
 
-  constructor(private readonly page: Page) {
-    this.title = page.getByTestId('title');
-    this.items = page.getByTestId('inventory-item');
+  constructor(page: Page) {
+    super(page);
     this.checkoutButton = page.getByTestId('checkout');
     this.continueShoppingButton = page.getByTestId('continue-shopping');
-  }
-
-  async goto() {
-    await this.page.goto('/cart.html');
-    await expect(this.title).toHaveText('Your Cart');
-  }
-
-  item(product: Product): Locator {
-    return this.items.filter({ has: this.page.getByTestId('inventory-item-name').getByText(product.name, { exact: true }) });
   }
 
   quantityOf(product: Product): Locator {
@@ -35,11 +27,11 @@ export class CartPage {
     return this.page.getByTestId(`remove-${product.id}`);
   }
 
-  async remove(product: Product) {
+  async remove(product: Product): Promise<void> {
     await this.removeButton(product).click();
   }
 
-  async checkout() {
+  async checkout(): Promise<void> {
     await this.checkoutButton.click();
   }
 }
